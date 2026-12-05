@@ -561,8 +561,13 @@ def BuildImage(in_dir, prop_dict, out_file, target_out=None, otatools_dir=None):
     if fs_type.startswith("ext"):
       prop_dict["partition_size"] = str(size)
       prop_dict["image_size"] = str(size)
-      if "extfs_inode_count" not in prop_dict:
-        prop_dict["extfs_inode_count"] = str(GetInodeUsage(in_dir))
+      auto_inodes = prop_dict.get("extfs_inode_count") == "-1"
+      reserved_size = int(prop_dict.get("partition_reserved_size", 0))
+      if "extfs_inode_count" not in prop_dict or auto_inodes:
+        base_inodes = GetInodeUsage(in_dir)
+        if auto_inodes and reserved_size > 0:
+          base_inodes += reserved_size // 16384
+        prop_dict["extfs_inode_count"] = str(base_inodes)
       logger.info(
           "First Pass based on estimates of %d MB and %s inodes.",
           size // BYTES_IN_MB, prop_dict["extfs_inode_count"])
@@ -574,7 +579,6 @@ def BuildImage(in_dir, prop_dict, out_file, target_out=None, otatools_dir=None):
       os.remove(out_file)
       block_size = int(fs_dict.get("Block size", "4096"))
       free_size = int(fs_dict.get("Free blocks", "0")) * block_size
-      reserved_size = int(prop_dict.get("partition_reserved_size", 0))
       partition_headroom = int(fs_dict.get("partition_headroom", 0))
       if fs_type.startswith("ext4") and partition_headroom > reserved_size:
         reserved_size = partition_headroom
@@ -595,22 +599,20 @@ def BuildImage(in_dir, prop_dict, out_file, target_out=None, otatools_dir=None):
         else:
           size = ((size + block_size - 1) // block_size) * block_size
       extfs_inode_count = prop_dict["extfs_inode_count"]
-      if extfs_inode_count != "-1":
-        inodes = int(fs_dict.get("Inode count", extfs_inode_count))
-        inodes -= int(fs_dict.get("Free inodes", "0"))
-        # add .2% margin or 1 inode, whichever is greater
-        spare_inodes = inodes * 2 // 1000
-        min_spare_inodes = 1
-        if spare_inodes < min_spare_inodes:
-          spare_inodes = min_spare_inodes
-        inodes += spare_inodes
-        prop_dict["extfs_inode_count"] = str(inodes)
-        logger.info(
-            "Allocating %d Inodes for %s.", inodes, out_file)
-      else:
-        logger.info(
-            "Auto-allocating Inodes for %s (extfs_inode_count=-1).", out_file)
+      inodes = int(fs_dict.get("Inode count", extfs_inode_count))
+      inodes -= int(fs_dict.get("Free inodes", "0"))
+      # add .2% margin or 1 inode, whichever is greater
+      spare_inodes = inodes * 2 // 1000
+      min_spare_inodes = 1
+      if spare_inodes < min_spare_inodes:
+        spare_inodes = min_spare_inodes
+      inodes += spare_inodes
+      if auto_inodes and reserved_size > 0:
+        inodes += reserved_size // 16384
+      prop_dict["extfs_inode_count"] = str(inodes)
       prop_dict["partition_size"] = str(size)
+      logger.info(
+          "Allocating %d Inodes for %s.", inodes, out_file)
     elif fs_type.startswith("f2fs") and prop_dict.get("f2fs_compress") == "true":
       prop_dict["partition_size"] = str(size)
       prop_dict["image_size"] = str(size)
