@@ -25,12 +25,14 @@ PRODUCT_PACKAGES += \
     Contacts \
     DeskClock \
     preinstalled-packages-platform-handheld-product.xml \
-    QuickSearchBox \
     SettingsIntelligence \
     frameworks-base-overlays
 
+# QuickSearchBox is left out of ExpressiveOS builds: on GApps builds the Google
+# app overrides it anyway, and on Vanilla it only adds a dated home screen widget.
 ifeq ($(EOS_BUILD),)
 PRODUCT_PACKAGES += \
+    QuickSearchBox \
     Browser2 \
     Calendar \
     Camera2 \
